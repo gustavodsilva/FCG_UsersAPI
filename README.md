@@ -47,13 +47,9 @@ envelope do MassTransit):
 }
 ```
 
-A senha nunca vai no evento. Como consumir (exchange, fila e exemplo de código) está em
+A senha nunca vai no evento. O evento é publicado **depois** de o usuário ser gravado (veja
+**Limitações conhecidas**). Como consumir (exchange, fila e exemplo de código) está em
 [docs/INTEGRACAO.md](docs/INTEGRACAO.md).
-
-O evento é publicado **depois** de o usuário ser gravado. Se a publicação falhar (por exemplo,
-RabbitMQ fora do ar), o erro é registrado em log e a requisição de cadastro responde `500`, embora o
-usuário já tenha sido gravado: uma nova tentativa de cadastro devolve `409`. Uma melhoria futura é o
-padrão Outbox.
 
 ## Estrutura
 
@@ -99,9 +95,10 @@ o token emitido por este. A API não sobe se a chave tiver menos de 32 caractere
 ### Com a aplicação completa (recomendado)
 
 O Docker Compose e os manifestos do Kubernetes estão no repositório de orquestração:
-[FCG-Orchestration](https://github.com/pri-pereiras/FCG-Orchestration). Siga o README dele, que
-sobe este serviço com o banco, o RabbitMQ e os demais serviços, já com as variáveis acima. No
-cluster, o serviço fica acessível aos demais em `http://users-api:80`.
+[FCG-Orchestration](https://github.com/pri-pereiras/FCG-Orchestration). O README dele traz o passo
+a passo para subir este serviço com o banco, o RabbitMQ e os demais serviços, já com as variáveis
+acima. No Compose da orquestração, o Swagger do UsersAPI fica em `http://localhost:8080/index.html`.
+No cluster, o serviço fica acessível aos demais em `http://users-api:80`.
 
 ### Só este serviço, na sua máquina
 
@@ -146,7 +143,7 @@ As migrations e o seed são aplicados na largada. Painel do RabbitMQ: http://loc
 
 ## Testar o fluxo de cadastro
 
-Pelo Swagger (na raiz da porta em que a API estiver publicada):
+Pelo Swagger (`/index.html`, na porta em que a API estiver publicada):
 
 1. `POST /api/auth/register` com nome, e-mail, login e senha. Esperado: `201`, com `perfil: 2` (Client).
 2. `POST /api/auth/login`. Esperado: `200`, com o `token`.
@@ -169,6 +166,15 @@ As respostas de erro seguem o formato `ProblemDetails` (RFC 7807): `400` (dados 
 (token ausente, inválido ou expirado), `403` (perfil sem permissão), `404`, `409` (login ou e-mail já
 cadastrado) e `500`.
 
+## Limitações conhecidas
+
+- **Sem Outbox na publicação do evento.** O usuário é gravado e, em seguida, o evento é publicado.
+  Se a publicação falhar (por exemplo, RabbitMQ fora do ar), o erro é registrado em log e o cadastro
+  responde `500`, embora o usuário já esteja gravado: uma nova tentativa devolve `409` e a notificação
+  de boas-vindas se perde. A evolução prevista é o padrão Transactional Outbox, já aplicado no
+  serviço de Pagamentos, que grava o evento na mesma transação do usuário e o entrega ao broker
+  em segundo plano, com nova tentativa.
+
 ## Testes
 
 ```bash
@@ -177,11 +183,17 @@ dotnet test
 
 ## Imagem Docker
 
-Publicada no Docker Hub: [`gustavotianosilva/fcg-users-api`](https://hub.docker.com/r/gustavotianosilva/fcg-users-api).
+O `Dockerfile` da raiz é a fonte da imagem: multi-stage (restore, publish e runtime), roda sem root
+na porta `8080` e não contém credenciais.
 
-Use sempre uma **tag de versão** (por exemplo `1.0.1`), e não o `latest`; as tags disponíveis estão
-na página do repositório. A imagem roda sem root na porta `8080` e não contém credenciais.
+Para construir a imagem a partir do código deste repositório:
 
 ```bash
-docker build -t gustavotianosilva/fcg-users-api:<versao> .
+docker build -t fcg-users-api:local .
 ```
+
+O Docker Compose da orquestração **não constrói** a imagem: ele baixa
+[`pripereiras/fcg-users-api`](https://hub.docker.com/r/pripereiras/fcg-users-api) do Docker Hub,
+publicada a partir deste Dockerfile. Como essa tag é `latest` e pode mudar, para garantir que o que
+roda corresponde ao código deste repositório, construa a imagem localmente com o comando acima e
+use-a no lugar.
