@@ -30,6 +30,6 @@ public class MongoContext
         var database = client.GetDatabase(settings.Database);
 
         Profiles = database.GetCollection<UserProfile>("user_profiles");
-        Activities = database.GetCollection<UserActivity>("user_activities");
+        Activities = database.GetCollection<UserActivity>("user_activities"); // Nome da coleção no MongoDB
     }
 }
