@@ -10,6 +10,7 @@ using FCG_UsersDomain.Services;
 using FCG_UsersInfrastructure.Authentication;
 using FCG_UsersInfrastructure.Repository;
 using FCG_UsersInfrastructure.Repository.Configuration;
+using FCG_UsersInfrastructure.Mongo;
 
 namespace FCG_UsersApi.Configuration;
 
@@ -41,6 +42,10 @@ public static class DependencyInjection
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserService, UserService>();
+        services.Configure<MongoSettings>(configuration.GetSection(MongoSettings.SecaoConfiguracao));
+        services.AddSingleton<MongoContext>();
+        services.AddScoped<IUserProfileRepository, UserProfileRepository>();
+        services.AddScoped<IUserActivityRepository, UserActivityRepository>();
 
         return services;
     }
