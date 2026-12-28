@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using FCG_UsersDomain.Interfaces;
 using FCG_UsersDomain.Models.User;
+using FCG_UsersDomain.Entity;
 
 namespace FCG_UsersApi.Controllers;
 
@@ -10,11 +11,19 @@ public class AuthController : ControllerBase
 {
     private readonly ITokenService _tokenService;
     private readonly IUserService _userService;
+    private readonly IUserActivityRepository _activityRepository;
+    private readonly ILogger<AuthController> _logger;
 
-    public AuthController(ITokenService tokenService, IUserService userService)
+    public AuthController(
+        ITokenService tokenService,
+        IUserService userService,
+        IUserActivityRepository activityRepository,
+        ILogger<AuthController> logger)
     {
         _tokenService = tokenService;
         _userService = userService;
+        _activityRepository = activityRepository;
+        _logger = logger;
     }
 
     /// <summary>
@@ -46,6 +55,30 @@ public class AuthController : ControllerBase
 
         var token = _tokenService.GenerateToken(user);
 
+        await RegistrarAtividadeAsync(user.Id, "login");
+
         return Ok(token);
+    }
+
+    // O histórico é secundário: se o Mongo falhar, o login não pode falhar junto.
+    private async Task RegistrarAtividadeAsync(int userId, string tipo)
+    {
+        try
+        {
+            await _activityRepository.AddAsync(new UserActivity
+            {
+                UserId = userId,
+                Type = tipo,
+                At = DateTime.UtcNow,
+                Details = new Dictionary<string, string>
+                {
+                    ["ip"] = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido"
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Não foi possível registrar a atividade '{Tipo}' do usuário {UserId}", tipo, userId);
+        }
     }
 }

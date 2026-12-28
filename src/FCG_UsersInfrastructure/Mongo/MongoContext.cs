@@ -24,7 +24,9 @@ public class MongoContext
 
         MongoMappings.Register();
 
-        var client = new MongoClient(settings.ConnectionString);
+        var clientSettings = MongoClientSettings.FromConnectionString(settings.ConnectionString);
+        clientSettings.ServerSelectionTimeout = TimeSpan.FromSeconds(3);
+        var client = new MongoClient(clientSettings);
         var database = client.GetDatabase(settings.Database);
 
         Profiles = database.GetCollection<UserProfile>("user_profiles");
